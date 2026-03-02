@@ -1,0 +1,86 @@
+{
+  "name": "MCP Tool - Notify Parent",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "workflow_trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "sendTo": "={{ $json.parent_email }}",
+        "subject": "=Important: Academic Progress Update for {{ $json.student_name }}",
+        "message": "=Dear Parent/Guardian,\n\nWe are reaching out to inform you about {{ $json.student_name }}'s current academic standing.\n\n📚 Current Status:\nGrade Level: {{ $json.grade_level }}\n\n{{ $json.metrics }}\n\nWe recommend scheduling a meeting to discuss support strategies.\n\nPlease contact your student's advisor at {{ $json.advisor_email }} to arrange a convenient time.\n\nThank you for your partnership,\nAcademic Support Team",
+        "options": {}
+      },
+      "id": "send_email",
+      "name": "Send Parent Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [460, 300],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "2",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "result",
+              "name": "result",
+              "value": "=Email sent to parent {{ $json.parent_email }} for {{ $('Execute Workflow Trigger').item.json.student_name }}",
+              "type": "string"
+            },
+            {
+              "id": "success",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "format_response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Parent Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Parent Email": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["mcp-tool"]
+}

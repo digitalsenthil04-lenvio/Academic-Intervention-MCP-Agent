@@ -1,0 +1,86 @@
+{
+  "name": "MCP Tool - Notify Advisor",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "workflow_trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "sendTo": "={{ $json.advisor_email }}",
+        "subject": "=Student Alert: {{ $json.student_name }} - {{ $json.risk_level }} Priority",
+        "message": "=Dear Advisor,\n\nThis is an automated alert regarding student {{ $json.student_name }} (ID: {{ $json.student_id }}).\n\n📊 Performance Summary:\n{{ $json.metrics }}\n\nRisk Level: {{ $json.risk_level }}\nRisk Score: {{ $json.risk_score }}\n\nPlease review and take appropriate action.\n\nBest regards,\nAcademic Intervention System",
+        "options": {}
+      },
+      "id": "send_email",
+      "name": "Send Advisor Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [460, 300],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "2",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "result",
+              "name": "result",
+              "value": "=Email sent to {{ $json.advisor_email }} for student {{ $('Execute Workflow Trigger').item.json.student_name }}",
+              "type": "string"
+            },
+            {
+              "id": "success",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "format_response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Advisor Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Advisor Email": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["mcp-tool"]
+}

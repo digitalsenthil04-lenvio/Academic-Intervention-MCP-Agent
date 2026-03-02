@@ -1,0 +1,91 @@
+{
+  "name": "MCP Tool - Send SMS",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "workflow_trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "fromNumber": "={{ $vars.TWILIO_PHONE_NUMBER }}",
+        "toNumber": "={{ $json.parent_phone }}",
+        "message": "=URGENT: {{ $json.student_name }} requires immediate academic intervention. Risk Score: {{ $json.risk_score }}. Please contact advisor {{ $json.advisor_email }} immediately.",
+        "options": {}
+      },
+      "id": "send_sms",
+      "name": "Send SMS via Twilio",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "credentials": {
+        "twilioApi": {
+          "id": "6",
+          "name": "Twilio API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "result",
+              "name": "result",
+              "value": "=SMS sent to {{ $('Execute Workflow Trigger').item.json.parent_phone }} for {{ $('Execute Workflow Trigger').item.json.student_name }}",
+              "type": "string"
+            },
+            {
+              "id": "message_sid",
+              "name": "message_sid",
+              "value": "={{ $json.sid }}",
+              "type": "string"
+            },
+            {
+              "id": "success",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "format_response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send SMS via Twilio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS via Twilio": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["mcp-tool"]
+}

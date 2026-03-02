@@ -1,0 +1,536 @@
+{
+  "name": "Academic Intervention - MCP Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "student-risk-mcp",
+        "options": {}
+      },
+      "id": "webhook_trigger",
+      "name": "Student Data Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 400],
+      "webhookId": "student-risk-mcp"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "student_context",
+              "name": "student_context",
+              "value": "={{ JSON.stringify($json) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepare_context",
+      "name": "Prepare Student Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "agent": "conversationalAgent",
+        "promptType": "define",
+        "text": "=You are an Academic Intervention Decision Engine AI Agent.\n\n🎓 ROLE:\nAnalyze student performance data and decide which intervention tools to execute.\nYou have access to MCP tools that you can call directly.\n\n📊 STUDENT DATA:\n{{ $json.student_context }}\n\n🛠 YOUR AVAILABLE MCP TOOLS:\n1. notify_advisor - Send email to academic advisor\n2. notify_parent - Send email to parent/guardian  \n3. create_calendar_event - Schedule intervention meeting\n4. generate_pdf_report - Create detailed PDF report\n5. send_slack_alert - Post alert to Slack channel\n6. send_sms - Send urgent SMS notification\n7. log_audit - Record decision in audit log\n8. update_google_sheet - Update student tracker spreadsheet\n\n📋 DECISION RULES:\n\n**HIGH RISK (riskLevel = \"High\"):**\n- ALWAYS call: notify_advisor, log_audit, update_google_sheet, generate_pdf_report\n- ALSO call: create_calendar_event, send_slack_alert\n- IF riskScore > 6: ALSO call send_sms AND notify_parent\n\n**MEDIUM RISK (riskLevel = \"Medium\"):**\n- Call: notify_advisor, log_audit, update_google_sheet\n- DO NOT call: send_sms, notify_parent, create_calendar_event, generate_pdf_report, send_slack_alert\n\n**LOW RISK (riskLevel = \"Low\"):**\n- Call ONLY: log_audit, update_google_sheet\n- DO NOT call any notification tools\n\n🎯 YOUR TASK:\nAnalyze the student data above and call the appropriate MCP tools based on the risk level.\nCall tools one by one as needed. Provide a brief reasoning for your decisions.\n\nStart your analysis now.",
+        "options": {
+          "systemMessage": "You are an expert AI Agent for academic intervention. You have access to MCP tools for notifications, reporting, and logging. Call the appropriate tools based on student risk levels. Always explain your reasoning briefly."
+        }
+      },
+      "id": "ai_agent",
+      "name": "Claude AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.6,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "model": "claude-sonnet-4-20250514",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 4000
+        }
+      },
+      "id": "claude_model",
+      "name": "Claude Sonnet 4",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1,
+      "position": [680, 580],
+      "credentials": {
+        "anthropicApi": {
+          "id": "1",
+          "name": "Anthropic API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "notify_advisor",
+        "description": "Send email notification to the student's academic advisor. Use this for Medium and High risk students. Requires: student_name, student_id, advisor_email, risk information.",
+        "workflowId": {
+          "__rl": true,
+          "value": "NOTIFY_ADVISOR_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_id",
+              "description": "Student ID number"
+            },
+            {
+              "name": "student_name", 
+              "description": "Full name of the student"
+            },
+            {
+              "name": "advisor_email",
+              "description": "Email address of the academic advisor"
+            },
+            {
+              "name": "risk_level",
+              "description": "Risk level: Low, Medium, or High"
+            },
+            {
+              "name": "risk_score",
+              "description": "Numerical risk score"
+            },
+            {
+              "name": "metrics",
+              "description": "JSON string of performance metrics (attendance, grades, etc)"
+            }
+          ]
+        }
+      },
+      "id": "mcp_notify_advisor",
+      "name": "MCP Tool: Notify Advisor",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "name": "notify_parent",
+        "description": "Send email notification to the student's parent/guardian. Use ONLY for High risk students with riskScore > 6. Requires: student_name, parent_email, performance summary.",
+        "workflowId": {
+          "__rl": true,
+          "value": "NOTIFY_PARENT_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_name",
+              "description": "Full name of the student"
+            },
+            {
+              "name": "parent_email",
+              "description": "Email address of parent/guardian"
+            },
+            {
+              "name": "grade_level",
+              "description": "Student's grade level"
+            },
+            {
+              "name": "metrics",
+              "description": "JSON string of performance metrics"
+            },
+            {
+              "name": "advisor_email",
+              "description": "Advisor email for parent to contact"
+            }
+          ]
+        }
+      },
+      "id": "mcp_notify_parent",
+      "name": "MCP Tool: Notify Parent",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 320]
+    },
+    {
+      "parameters": {
+        "name": "create_calendar_event",
+        "description": "Schedule an intervention meeting in Google Calendar. Use for High risk students only. Creates meeting 2 days from now with advisor.",
+        "workflowId": {
+          "__rl": true,
+          "value": "CREATE_CALENDAR_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_name",
+              "description": "Student name for meeting title"
+            },
+            {
+              "name": "advisor_email",
+              "description": "Advisor email to invite"
+            },
+            {
+              "name": "risk_score",
+              "description": "Risk score to include in description"
+            },
+            {
+              "name": "priority",
+              "description": "Priority level: High, Medium, Low"
+            }
+          ]
+        }
+      },
+      "id": "mcp_create_calendar",
+      "name": "MCP Tool: Create Calendar Event",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 440]
+    },
+    {
+      "parameters": {
+        "name": "generate_pdf_report",
+        "description": "Generate a detailed PDF report with student performance analysis. Use for High risk students only. Returns PDF download URL.",
+        "workflowId": {
+          "__rl": true,
+          "value": "GENERATE_PDF_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_data",
+              "description": "Complete student data as JSON string"
+            },
+            {
+              "name": "reasoning",
+              "description": "AI reasoning for the intervention decision"
+            }
+          ]
+        }
+      },
+      "id": "mcp_generate_pdf",
+      "name": "MCP Tool: Generate PDF",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 560]
+    },
+    {
+      "parameters": {
+        "name": "send_slack_alert",
+        "description": "Post alert to Slack channel for immediate team visibility. Use for High risk students only. Posts formatted message with metrics.",
+        "workflowId": {
+          "__rl": true,
+          "value": "SEND_SLACK_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_name",
+              "description": "Student name"
+            },
+            {
+              "name": "student_id",
+              "description": "Student ID"
+            },
+            {
+              "name": "priority",
+              "description": "Priority level"
+            },
+            {
+              "name": "risk_score",
+              "description": "Risk score"
+            },
+            {
+              "name": "metrics",
+              "description": "Performance metrics as JSON"
+            },
+            {
+              "name": "reasoning",
+              "description": "Brief reasoning for alert"
+            }
+          ]
+        }
+      },
+      "id": "mcp_send_slack",
+      "name": "MCP Tool: Slack Alert",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 680]
+    },
+    {
+      "parameters": {
+        "name": "send_sms",
+        "description": "Send urgent SMS to parent's phone. Use ONLY for High risk students with riskScore > 6. Sends brief urgent notification.",
+        "workflowId": {
+          "__rl": true,
+          "value": "SEND_SMS_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "parent_phone",
+              "description": "Parent phone number with country code"
+            },
+            {
+              "name": "student_name",
+              "description": "Student name"
+            },
+            {
+              "name": "risk_score",
+              "description": "Risk score"
+            },
+            {
+              "name": "advisor_email",
+              "description": "Advisor contact email"
+            }
+          ]
+        }
+      },
+      "id": "mcp_send_sms",
+      "name": "MCP Tool: Send SMS",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 800]
+    },
+    {
+      "parameters": {
+        "name": "log_audit",
+        "description": "Record all decisions and actions in the audit log Google Sheet. ALWAYS call this for every student regardless of risk level.",
+        "workflowId": {
+          "__rl": true,
+          "value": "LOG_AUDIT_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_id",
+              "description": "Student ID"
+            },
+            {
+              "name": "student_name",
+              "description": "Student name"
+            },
+            {
+              "name": "risk_level",
+              "description": "Risk level"
+            },
+            {
+              "name": "risk_score",
+              "description": "Risk score"
+            },
+            {
+              "name": "priority",
+              "description": "Decision priority"
+            },
+            {
+              "name": "actions_taken",
+              "description": "Comma-separated list of tools called"
+            },
+            {
+              "name": "reasoning",
+              "description": "Brief reasoning summary"
+            }
+          ]
+        }
+      },
+      "id": "mcp_log_audit",
+      "name": "MCP Tool: Log Audit",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 920]
+    },
+    {
+      "parameters": {
+        "name": "update_google_sheet",
+        "description": "Update the student risk tracker Google Sheet with current performance data. ALWAYS call this for every student regardless of risk level.",
+        "workflowId": {
+          "__rl": true,
+          "value": "UPDATE_SHEET_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "fields": {
+          "values": [
+            {
+              "name": "student_data",
+              "description": "Complete student data as JSON string including all metrics"
+            },
+            {
+              "name": "priority",
+              "description": "Priority level determined"
+            },
+            {
+              "name": "last_action",
+              "description": "Most recent action taken"
+            }
+          ]
+        }
+      },
+      "id": "mcp_update_sheet",
+      "name": "MCP Tool: Update Sheet",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.1,
+      "position": [900, 1040]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"status\": \"success\",\n  \"agent_response\": $json.output,\n  \"timestamp\": $now.toISO()\n} }}",
+        "options": {}
+      },
+      "id": "webhook_response",
+      "name": "Return Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1120, 400]
+    }
+  ],
+  "connections": {
+    "Student Data Intake": {
+      "main": [
+        [
+          {
+            "node": "Prepare Student Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Student Context": {
+      "main": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Return Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet 4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Notify Advisor": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Notify Parent": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Create Calendar Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Generate PDF": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Slack Alert": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Send SMS": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Log Audit": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool: Update Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2026-03-01T00:00:00.000Z",
+  "versionId": "1"
+}

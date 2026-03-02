@@ -1,0 +1,125 @@
+{
+  "name": "MCP Tool - Generate PDF Report",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "workflow_trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const studentData = JSON.parse($input.item.json.student_data);\nconst reasoning = $input.item.json.reasoning;\n\nconst html = `\n<html>\n<head>\n  <style>\n    body { font-family: Arial, sans-serif; padding: 20px; }\n    h1 { color: #2c3e50; }\n    .header { background: #3498db; color: white; padding: 15px; }\n    .risk-high { color: #e74c3c; font-weight: bold; }\n    .risk-medium { color: #f39c12; font-weight: bold; }\n    .risk-low { color: #27ae60; font-weight: bold; }\n    table { width: 100%; border-collapse: collapse; margin: 20px 0; }\n    th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }\n    th { background: #34495e; color: white; }\n    .footer { margin-top: 30px; font-size: 12px; color: #7f8c8d; }\n  </style>\n</head>\n<body>\n  <div class=\"header\">\n    <h1>Student Risk Assessment Report</h1>\n  </div>\n  \n  <h2>Student Information</h2>\n  <table>\n    <tr><th>Student Name</th><td>${studentData.student_name}</td></tr>\n    <tr><th>Student ID</th><td>${studentData.student_id}</td></tr>\n    <tr><th>Grade Level</th><td>${studentData.grade_level}</td></tr>\n    <tr><th>Risk Level</th><td class=\"risk-${studentData.riskLevel.toLowerCase()}\">${studentData.riskLevel}</td></tr>\n    <tr><th>Risk Score</th><td>${studentData.riskScore}</td></tr>\n  </table>\n  \n  <h2>Performance Metrics</h2>\n  <table>\n    <tr><th>Metric</th><th>Value</th></tr>\n    <tr><td>Attendance</td><td>${studentData.attendance_percentage}%</td></tr>\n    <tr><td>Assignment Completion</td><td>${studentData.assignment_completion_rate}%</td></tr>\n    <tr><td>Average Score</td><td>${studentData.average_score}</td></tr>\n    <tr><td>Last Exam Score</td><td>${studentData.last_exam_score}</td></tr>\n    <tr><td>Engagement Score</td><td>${studentData.engagement_score}/10</td></tr>\n  </table>\n  \n  <h2>AI Analysis</h2>\n  <p><strong>Reasoning:</strong> ${reasoning}</p>\n  \n  <div class=\"footer\">\n    <p>Report Generated: ${new Date().toLocaleString()}</p>\n    <p>Academic Intervention System - Powered by AI</p>\n  </div>\n</body>\n</html>\n`;\n\nreturn { html };"
+      },
+      "id": "generate_html",
+      "name": "Generate HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.pdf.co/v1/pdf/convert/from/html",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "html",
+              "value": "={{ $json.html }}"
+            },
+            {
+              "name": "name",
+              "value": "=student_report_{{ JSON.parse($('Execute Workflow Trigger').item.json.student_data).student_id }}.pdf"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "convert_to_pdf",
+      "name": "Convert to PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "4",
+          "name": "PDF.co API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "result",
+              "name": "result",
+              "value": "=PDF report generated successfully",
+              "type": "string"
+            },
+            {
+              "id": "pdf_url",
+              "name": "pdf_url",
+              "value": "={{ $json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "success",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "format_response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Convert to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to PDF": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["mcp-tool"]
+}
